@@ -1,3 +1,9 @@
+# Aturan kehadiran dipusatkan di sini (satu sumber kebenaran, SRP).
+HARI_KERJA = 24                         # batas hari presensi per bulan
+BATAS_LEMBUR = 72                       # jam lembur maksimal per bulan
+STATUS_VALID = ("hadir", "izin", "alpha")
+
+
 class Presensi:
     """Rekap presensi satu karyawan untuk satu bulan."""
 
@@ -7,18 +13,32 @@ class Presensi:
         self.tahun = tahun
         self._catatan = {}  # tanggal -> (status, jam_lembur)
 
-    def catat(self, tanggal, status, jam_lembur=0.0):
+    @staticmethod
+    def normalisasi_status(teks):
+        return teks.replace(".", "").replace(" ", "").lower()
+
+    def validasi(self, tanggal, status, jam_lembur):
+        """Periksa semua aturan kehadiran; ValueError bila ada yang dilanggar."""
+        if status not in STATUS_VALID:
+            raise ValueError("Status harus 'hadir', 'izin', atau 'alpha'.")
+        if jam_lembur < 0:
+            raise ValueError("Jam lembur tidak boleh negatif.")
+        if status != "hadir" and jam_lembur > 0:
+            raise ValueError("Lembur hanya boleh untuk status hadir.")
+        if self.total_hari >= HARI_KERJA:
+            raise ValueError(f"Total hari presensi sudah mencapai {HARI_KERJA} hari.")
+        if self.jam_lembur + jam_lembur > BATAS_LEMBUR:
+            raise ValueError(f"Total lembur melebihi {BATAS_LEMBUR} jam per bulan.")
         if tanggal in self._catatan:
             raise ValueError(f"Presensi tanggal {tanggal} sudah tercatat.")
-        status_bersih = status.replace(".", "").replace(" ", "").lower()
-        self._catatan[tanggal] = (status_bersih, jam_lembur)
+
+    def catat(self, tanggal, status, jam_lembur=0.0):
+        status = self.normalisasi_status(status)
+        self.validasi(tanggal, status, jam_lembur)  # aturan ada di Presensi
+        self._catatan[tanggal] = (status, jam_lembur)
 
     def _hitung(self, status):
-        target = status.replace(".", "").replace(" ", "").lower()
-        return sum(
-            1 for s, _ in self._catatan.values()
-            if s.replace(".", "").replace(" ", "").lower() == target
-        )
+        return sum(1 for s, _ in self._catatan.values() if s == status)
 
     @property
     def hari_hadir(self):

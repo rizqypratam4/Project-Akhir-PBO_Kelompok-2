@@ -1,19 +1,8 @@
 from datetime import datetime
 
-from karyawan import Karyawan, HARI_KERJA
+from karyawan import Karyawan
 from presensi import Presensi
 from slip_gaji import SlipGaji, format_rupiah
-
-STATUS_VALID = ("hadir", "izin", "alpha")
-BATAS_LEMBUR = 72  # jam per bulan
-
-
-def bersihkan_status(teks):
-    return teks.replace(".", "").replace(" ", "").lower()
-
-
-def bersihkan_id(teks):
-    return teks.replace(".", "").replace(" ", "").upper()
 
 
 def cek_periode(bulan, tahun):
@@ -24,14 +13,16 @@ def cek_periode(bulan, tahun):
 
 
 class ManajerPenggajian:
-    def __init__(self):
+    def __init__(self, pembuat_slip=SlipGaji):
+        # DIP: pembuat slip disuntikkan, manajer tidak terikat satu class slip konkret
+        self._pembuat_slip = pembuat_slip
         self._karyawan = {}  # id -> Karyawan
         self._presensi = {}  # (id, bulan, tahun) -> Presensi
         self._slip = {}      # (id, bulan, tahun) -> SlipGaji
 
     # ---------- karyawan ----------
     def _get_karyawan(self, id_karyawan):
-        id_bersih = bersihkan_id(id_karyawan)
+        id_bersih = Karyawan.normalisasi_id(id_karyawan)
         karyawan = self._karyawan.get(id_bersih)
         if karyawan is None:
             raise ValueError(f"Karyawan {id_bersih} tidak ditemukan.")
@@ -40,8 +31,7 @@ class ManajerPenggajian:
     def tambah_karyawan(self, karyawan):
         if not isinstance(karyawan, Karyawan):
             raise TypeError("Objek harus turunan dari Karyawan.")
-        id_bersih = bersihkan_id(karyawan.id_karyawan)
-        karyawan._id_karyawan = id_bersih
+        id_bersih = karyawan.id_karyawan  # sudah dinormalisasi di konstruktor
         if id_bersih in self._karyawan:
             raise ValueError(f"ID {id_bersih} sudah dipakai.")
         self._karyawan[id_bersih] = karyawan
@@ -72,14 +62,6 @@ class ManajerPenggajian:
         except ValueError:
             raise ValueError("Format tanggal harus YYYY-MM-DD.")
 
-        status = bersihkan_status(status)
-        if status not in STATUS_VALID:
-            raise ValueError("Status harus 'hadir', 'izin', atau 'alpha'.")
-        if jam_lembur < 0:
-            raise ValueError("Jam lembur tidak boleh negatif.")
-        if status != "hadir" and jam_lembur > 0:
-            raise ValueError("Lembur hanya boleh untuk status hadir.")
-
         kunci = (id_bersih, tgl.month, tgl.year)
         if kunci in self._slip:
             raise ValueError("Slip periode ini sudah dibuat, presensi tidak bisa diubah.")
@@ -88,17 +70,13 @@ class ManajerPenggajian:
         if presensi is None:
             presensi = Presensi(id_bersih, tgl.month, tgl.year)
 
-        if presensi.total_hari >= HARI_KERJA:
-            raise ValueError(f"Total hari presensi sudah mencapai {HARI_KERJA} hari.")
-        if presensi.jam_lembur + jam_lembur > BATAS_LEMBUR:
-            raise ValueError(f"Total lembur melebihi {BATAS_LEMBUR} jam per bulan.")
-
+        # aturan kehadiran dikerjakan Presensi (SRP)
         presensi.catat(tanggal_bersih, status, jam_lembur)
         self._presensi[kunci] = presensi
 
     def lihat_presensi(self, id_karyawan, bulan, tahun):
         cek_periode(bulan, tahun)
-        return self._presensi.get((bersihkan_id(id_karyawan), bulan, tahun))
+        return self._presensi.get((Karyawan.normalisasi_id(id_karyawan), bulan, tahun))
 
     # ---------- penggajian ----------
     def proses_gaji(self, bulan, tahun):
@@ -117,7 +95,7 @@ class ManajerPenggajian:
                 hasil["tanpa_presensi"].append(k.id_karyawan)
             else:
                 kode = f"SLP-{tahun}{bulan:02d}-{k.id_karyawan}"
-                slip = SlipGaji(kode, k, presensi, bulan, tahun)
+                slip = self._pembuat_slip(kode, k, presensi, bulan, tahun)
                 self._slip[kunci] = slip
                 hasil["dibuat"].append(slip)
         return hasil
@@ -130,7 +108,7 @@ class ManajerPenggajian:
             print(f"  - {id_k} ({self._karyawan[id_k].nama})")
 
     def cetak_slip(self, id_karyawan, bulan, tahun):
-        id_bersih = bersihkan_id(id_karyawan)
+        id_bersih = Karyawan.normalisasi_id(id_karyawan)
         slip = self._slip.get((id_bersih, bulan, tahun))
         if slip is None:
             raise ValueError(f"Slip {id_bersih} periode {bulan:02d}/{tahun} belum dibuat.")

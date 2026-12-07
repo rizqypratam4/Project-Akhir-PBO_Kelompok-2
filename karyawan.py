@@ -1,17 +1,25 @@
 from abc import ABC, abstractmethod
 
-HARI_KERJA = 24  # jumlah hari kerja standar per bulan
+from presensi import HARI_KERJA  # aturan hari kerja satu sumber: presensi.py
 
 
 class Karyawan(ABC):
+    """Kontrak karyawan: subclass hanya perlu mengisi dua method abstrak (OCP)."""
+
     def __init__(self, id_karyawan, nama, jabatan, tanggal_masuk):
-        if not id_karyawan or not nama:
+        id_bersih = self.normalisasi_id(id_karyawan or "")
+        if not id_bersih or not nama or not nama.strip():
             raise ValueError("ID dan nama tidak boleh kosong.")
-        self._id_karyawan = id_karyawan
+        self._id_karyawan = id_bersih
         self._nama = nama
         self._jabatan = jabatan
         self._tanggal_masuk = tanggal_masuk
         self._aktif = True
+
+    @staticmethod
+    def normalisasi_id(teks):
+        """Satu-satunya tempat normalisasi ID (dipakai konstruktor dan manajer)."""
+        return teks.replace(".", "").replace(" ", "").upper()
 
     @property
     def id_karyawan(self):

@@ -16,7 +16,7 @@ def isi_data_contoh(manajer):
     manajer.catat_presensi("EMP-001", "2026-05-21", "alpha")
     manajer.catat_presensi("EMP-001", "2026-05-22", "alpha")
 
-    # EMP-002: 22 hari hadir
+    # EMP-002: 23 hari hadir
     for i in range(1, 24):
         manajer.catat_presensi("EMP-002", f"2026-05-{i:02d}", "hadir")
 
@@ -41,7 +41,7 @@ def menu_karyawan(manajer):
             if pilihan == "1":
                 manajer.tampilkan_karyawan()
             elif pilihan in ("2", "3"):
-                id_k = input("ID Karyawan          : ").replace(".", "").replace(" ", "").upper()
+                id_k = input("ID Karyawan          : ")  # dinormalisasi oleh Karyawan
                 nama = " ".join(input("Nama                 : ").replace(".", "").split()).title()
                 jabatan = " ".join(input("Jabatan              : ").split()).title()
                 tgl = input("Tgl masuk (YYYY-MM-DD): ").replace(".", "").strip()
