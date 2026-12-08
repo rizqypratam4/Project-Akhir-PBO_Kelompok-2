@@ -234,6 +234,12 @@
       font-size: 0.9rem;
     }
 
+    .hint {
+      margin: 4px 0 0;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
     .row-inline {
       display: flex;
       gap: 10px;
@@ -284,8 +290,11 @@
               <input type="text" id="namaKaryawan" placeholder="Contoh: Dewi Lestari" required />
             </div>
             <div class="form-group">
-              <label>Jabatan</label>
-              <input type="text" id="jabatanKaryawan" placeholder="Contoh: Data Analyst" required />
+              <label for="jabatanKaryawan">Jabatan</label>
+              <input type="text" id="jabatanKaryawan" list="daftarJabatan" autocomplete="off"
+                     placeholder="Ketik atau pilih saran: Data Analyst" required />
+              <datalist id="daftarJabatan"></datalist>
+              <p class="hint">Hanya: Software Engineer, UI/UX Designer, Cybersecurity Analyst, Data Analyst, IT Support.</p>
             </div>
             <div class="form-group">
               <label>Tanggal Masuk</label>
@@ -350,14 +359,12 @@
               <input type="date" id="presensiTanggal" value="2026-05-01" required />
             </div>
             <div class="form-group">
-              <label>Status Kehadiran</label>
-              <select id="presensiStatus" onchange="toggleLembur()">
-                <option value="hadir">Hadir</option>
-                <option value="izin">Izin</option>
-                <option value="alpha">Alpha</option>
-              </select>
+              <label for="presensiStatus">Status Kehadiran</label>
+              <input type="text" id="presensiStatus" placeholder="Ketik: hadir, izin, atau alpha"
+                     autocomplete="off" oninput="toggleLembur()" required />
+              <p class="hint">Diketik bebas (huruf besar/kecil, spasi, dan titik diabaikan). Isian lain ditolak.</p>
             </div>
-            <div class="form-group" id="groupLembur">
+            <div class="form-group" id="groupLembur" style="display: none;">
               <label>Jam Lembur (Maks 72 jam/bulan)</label>
               <input type="number" id="presensiLembur" min="0" max="24" step="0.5" value="0" />
             </div>
@@ -450,6 +457,11 @@
     const BATAS_LEMBUR = 72;
     const TARIF_LEMBUR_TETAP = 20000;
     const TARIF_LEMBUR_HARIAN = 15000;
+    const STATUS_VALID = ["hadir", "izin", "alpha"];
+    // Sama dengan JABATAN_VALID di karyawan.py
+    const JABATAN_VALID = [
+      "Software Engineer", "UI/UX Designer", "Cybersecurity Analyst", "Data Analyst", "IT Support"
+    ];
     const NAMA_BULAN = [
       "Januari", "Februari", "Maret", "April", "Mei", "Juni",
       "Juli", "Agustus", "September", "Oktober", "November", "Desember"
@@ -468,12 +480,59 @@
       return teks.replace(/\./g, "").replace(/\s+/g, "").toUpperCase();
     }
 
+    // Padanan Karyawan.normalisasi_jabatan() di karyawan.py
+    function normalisasiJabatan(teks) {
+      const kunci = String(teks || "").trim().replace(/\s+/g, " ").toLowerCase();
+      const cocok = JABATAN_VALID.find(j => j.toLowerCase() === kunci);
+      if (!cocok) {
+        throw new Error("Jabatan tidak valid. Pilih salah satu: " + JABATAN_VALID.join(", ") + ".");
+      }
+      return cocok;
+    }
+
+    // Mencegah teks masukan pengguna ditafsirkan sebagai HTML
+    function escapeHtml(teks) {
+      return String(teks).replace(/[&<>"']/g, c => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+      ));
+    }
+
+    // Padanan Presensi.normalisasi_status() di presensi.py
+    function normalisasiStatus(teks) {
+      return String(teks || "").replace(/\./g, "").replace(/\s+/g, "").toLowerCase();
+    }
+
+    // Padanan Presensi.validasi() di presensi.py: aturan kehadiran satu tempat (SRP),
+    // urutan pemeriksaan sama dengan versi Python.
+    function validasiPresensi(pres, tanggal, status, jamLembur) {
+      if (!STATUS_VALID.includes(status)) {
+        throw new Error("Status harus 'hadir', 'izin', atau 'alpha'.");
+      }
+      if (jamLembur < 0) throw new Error("Jam lembur tidak boleh negatif.");
+      if (status !== "hadir" && jamLembur > 0) {
+        throw new Error("Lembur hanya boleh untuk status hadir.");
+      }
+      const rekap = hitungRekapPresensi(pres);
+      if (rekap.totalHari >= HARI_KERJA) {
+        throw new Error(`Total hari presensi sudah mencapai ${HARI_KERJA} hari.`);
+      }
+      if (rekap.jamLembur + jamLembur > BATAS_LEMBUR) {
+        throw new Error(`Total lembur melebihi ${BATAS_LEMBUR} jam per bulan.`);
+      }
+      if (pres.catatan[tanggal]) {
+        throw new Error(`Presensi tanggal ${tanggal} sudah tercatat.`);
+      }
+    }
+
+    let timerAlert = null;
+
     function tampilkanAlert(pesan, tipe = "success") {
       const box = document.getElementById("alertBox");
       box.textContent = pesan;
       box.className = `alert ${tipe === "error" ? "alert-error" : "alert-success"}`;
       box.style.display = "block";
-      setTimeout(() => { box.style.display = "none"; }, 4000);
+      clearTimeout(timerAlert); // pesan baru tidak boleh dihapus oleh timer pesan lama
+      timerAlert = setTimeout(() => { box.style.display = "none"; }, 4000);
     }
 
     // Logika perhitungan gaji kotor
@@ -519,7 +578,7 @@
         tanggalMasuk: "2023-01-15", jenis: "Tetap", gajiPokok: 7000000, tunjangan: 1000000
       });
       tambahKaryawanLogic({
-        id: "EMP-002", nama: "Siti Aisyah", jabatan: "Product Manager",
+        id: "EMP-002", nama: "Siti Aisyah", jabatan: "Data Analyst",
         tanggalMasuk: "2022-05-10", jenis: "Tetap", gajiPokok: 9000000, tunjangan: 1500000
       });
       tambahKaryawanLogic({
@@ -553,8 +612,15 @@
     function tambahKaryawanLogic(data) {
       const id = bersihkanId(data.id);
       if (!id || !data.nama.trim()) throw new Error("ID dan nama tidak boleh kosong.");
+      const jabatan = normalisasiJabatan(data.jabatan);
+      const nilai = data.jenis === "Tetap" ? [data.gajiPokok, data.tunjangan] : [data.upahHarian];
+      if (nilai.some(n => !(n >= 0))) {
+        throw new Error(data.jenis === "Tetap"
+          ? "Gaji pokok dan tunjangan tidak boleh negatif."
+          : "Upah harian tidak boleh negatif.");
+      }
       if (daftarKaryawan[id]) throw new Error(`ID ${id} sudah dipakai.`);
-      daftarKaryawan[id] = { ...data, id, aktif: true };
+      daftarKaryawan[id] = { ...data, id, jabatan, aktif: true };
     }
 
     function nonaktifkanKaryawan(id) {
@@ -565,12 +631,14 @@
       }
     }
 
-    function catatPresensiLogic(idInput, tanggal, status, jamLembur) {
+    function catatPresensiLogic(idInput, tanggal, statusInput, jamLembur) {
       const id = bersihkanId(idInput);
       const karyawan = daftarKaryawan[id];
       if (!karyawan) throw new Error(`Karyawan ${id} tidak ditemukan.`);
       if (!karyawan.aktif) throw new Error(`Karyawan ${id} sudah nonaktif.`);
-      if (!tanggal) throw new Error("Tanggal wajib diisi.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal || "")) {
+        throw new Error("Format tanggal harus YYYY-MM-DD.");
+      }
 
       const [tahunStr, bulanStr] = tanggal.split("-");
       const tahun = parseInt(tahunStr, 10);
@@ -581,28 +649,12 @@
         throw new Error("Slip periode ini sudah dibuat, presensi tidak bisa diubah.");
       }
 
-      if (status !== "hadir" && jamLembur > 0) {
-        throw new Error("Lembur hanya boleh untuk status hadir.");
-      }
+      const status = normalisasiStatus(statusInput);
+      const pres = daftarPresensi[kunci] || { id, bulan, tahun, catatan: {} };
 
-      if (!daftarPresensi[kunci]) {
-        daftarPresensi[kunci] = { id, bulan, tahun, catatan: {} };
-      }
-
-      const pres = daftarPresensi[kunci];
-      if (pres.catatan[tanggal]) {
-        throw new Error(`Presensi tanggal ${tanggal} sudah tercatat.`);
-      }
-
-      const rekapSaatIni = hitungRekapPresensi(pres);
-      if (rekapSaatIni.totalHari >= HARI_KERJA) {
-        throw new Error(`Total hari presensi sudah mencapai ${HARI_KERJA} hari.`);
-      }
-      if (rekapSaatIni.jamLembur + jamLembur > BATAS_LEMBUR) {
-        throw new Error(`Total lembur melebihi ${BATAS_LEMBUR} jam per bulan.`);
-      }
-
+      validasiPresensi(pres, tanggal, status, jamLembur); // gagal -> tidak ada yang disimpan
       pres.catatan[tanggal] = { status, lembur: jamLembur };
+      daftarPresensi[kunci] = pres; // baru disimpan setelah lolos validasi
     }
 
     function prosesGajiBulanan() {
@@ -619,7 +671,7 @@
         if (daftarSlip[kunci]) {
           sudahAda++;
         } else if (!pres) {
-          tanpaPresensi.push(`${k.id} (${k.nama})`);
+          tanpaPresensi.push(`${escapeHtml(k.id)} (${escapeHtml(k.nama)})`);
         } else {
           const rekap = hitungRekapPresensi(pres);
           const gajiKotor = hitungGajiKotor(k, rekap);
@@ -665,7 +717,7 @@
     }
 
     function toggleLembur() {
-      const status = document.getElementById("presensiStatus").value;
+      const status = normalisasiStatus(document.getElementById("presensiStatus").value);
       const group = document.getElementById("groupLembur");
       group.style.display = status === "hadir" ? "block" : "none";
       if (status !== "hadir") document.getElementById("presensiLembur").value = 0;
@@ -703,6 +755,8 @@
         const status = document.getElementById("presensiStatus").value;
         const lembur = parseFloat(document.getElementById("presensiLembur").value || 0);
         catatPresensiLogic(id, tgl, status, lembur);
+        document.getElementById("presensiStatus").value = "";
+        toggleLembur();
         renderRekapPresensi();
         tampilkanAlert("Presensi berhasil dicatat.");
       } catch (err) {
@@ -720,19 +774,21 @@
       for (const k of Object.values(daftarKaryawan)) {
         const tr = document.createElement("tr");
         tr.innerHTML = `
-          <td><b>${k.id}</b></td>
-          <td>${k.nama}</td>
-          <td>${k.jabatan}</td>
+          <td><b>${escapeHtml(k.id)}</b></td>
+          <td>${escapeHtml(k.nama)}</td>
+          <td>${escapeHtml(k.jabatan)}</td>
           <td>${k.jenis}</td>
           <td><span class="badge ${k.aktif ? "badge-aktif" : "badge-nonaktif"}">${k.aktif ? "Aktif" : "Nonaktif"}</span></td>
-          <td>${k.aktif ? `<button class="btn btn-danger" onclick="nonaktifkanKaryawan('${k.id}')">Nonaktifkan</button>` : "-"}</td>
+          <td>${k.aktif ? `<button class="btn btn-danger" data-nonaktif="${escapeHtml(k.id)}">Nonaktifkan</button>` : "-"}</td>
         `;
+        const tombol = tr.querySelector("[data-nonaktif]");
+        if (tombol) tombol.addEventListener("click", () => nonaktifkanKaryawan(k.id));
         tbody.appendChild(tr);
 
         if (k.aktif) {
           const opt = document.createElement("option");
           opt.value = k.id;
-          opt.textContent = `${k.id} - ${k.nama}`;
+          opt.textContent = `${k.id} - ${k.nama}`; // textContent: aman dari HTML
           selectPresensi.appendChild(opt);
         }
       }
@@ -751,8 +807,8 @@
 
         const tr = document.createElement("tr");
         tr.innerHTML = `
-          <td><b>${k.id}</b></td>
-          <td>${k.nama}</td>
+          <td><b>${escapeHtml(k.id)}</b></td>
+          <td>${escapeHtml(k.nama)}</td>
           <td>${rekap.hariHadir}</td>
           <td>${rekap.hariIzin}</td>
           <td>${rekap.hariAlpha}</td>
@@ -788,14 +844,15 @@
 
         const tr = document.createElement("tr");
         tr.innerHTML = `
-          <td><b>${s.karyawan.id}</b></td>
-          <td>${s.karyawan.nama}</td>
+          <td><b>${escapeHtml(s.karyawan.id)}</b></td>
+          <td>${escapeHtml(s.karyawan.nama)}</td>
           <td>${s.karyawan.jenis}</td>
           <td>${formatRupiah(s.gajiKotor)}</td>
           <td>${formatRupiah(s.potonganBpjs)}</td>
           <td><b>${formatRupiah(s.gajiBersih)}</b></td>
-          <td><button class="btn btn-sm" onclick="lihatSlip('${s.karyawan.id}', ${s.bulan}, ${s.tahun})">Cetak Slip</button></td>
+          <td><button class="btn btn-sm" data-slip>Cetak Slip</button></td>
         `;
+        tr.querySelector("[data-slip]").addEventListener("click", () => lihatSlip(s.karyawan.id, s.bulan, s.tahun));
         tbody.appendChild(tr);
       }
 
@@ -845,6 +902,15 @@
       card.scrollIntoView({ behavior: "smooth" });
     }
 
+    function isiSaranJabatan() {
+      const list = document.getElementById("daftarJabatan");
+      JABATAN_VALID.forEach(j => {
+        const opt = document.createElement("option");
+        opt.value = j;
+        list.appendChild(opt);
+      });
+    }
+
     function isiDropdownBulan() {
       const selects = [document.getElementById("rekapBulan"), document.getElementById("gajiBulan")];
       selects.forEach(sel => {
@@ -866,6 +932,7 @@
     }
 
     // Jalankan saat halaman dimuat
+    isiSaranJabatan();
     isiDropdownBulan();
     isiDataContoh();
     renderSemua();
