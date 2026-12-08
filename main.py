@@ -1,12 +1,13 @@
 import sys
 
-from karyawan import KaryawanTetap, KaryawanHarian
+from karyawan import KaryawanTetap, KaryawanHarian, JABATAN_VALID
 from manajer import ManajerPenggajian
+from presensi import Presensi
 
 
 def isi_data_contoh(manajer):
     manajer.tambah_karyawan(KaryawanTetap("EMP-001", "Ahmad Rian", "Software Engineer", "2023-01-15", 7000000, 1000000))
-    manajer.tambah_karyawan(KaryawanTetap("EMP-002", "Siti Aisyah", "Product Manager", "2022-05-10", 9000000, 1500000))
+    manajer.tambah_karyawan(KaryawanTetap("EMP-002", "Siti Aisyah", "Data Analyst", "2022-05-10", 9000000, 1500000))
     manajer.tambah_karyawan(KaryawanHarian("EMP-003", "Budi Santoso", "UI/UX Designer", "2024-02-01", 200000))
 
     # EMP-001: 20 hari hadir (lembur 2 jam di dua hari pertama), 2 hari alpha
@@ -43,7 +44,8 @@ def menu_karyawan(manajer):
             elif pilihan in ("2", "3"):
                 id_k = input("ID Karyawan          : ")  # dinormalisasi oleh Karyawan
                 nama = " ".join(input("Nama                 : ").replace(".", "").split()).title()
-                jabatan = " ".join(input("Jabatan              : ").split()).title()
+                print("Jabatan yang diterima: " + ", ".join(JABATAN_VALID))
+                jabatan = input("Jabatan              : ")  # divalidasi oleh Karyawan
                 tgl = input("Tgl masuk (YYYY-MM-DD): ").replace(".", "").strip()
                 if pilihan == "2":
                     gaji = float(input("Gaji pokok           : "))
@@ -78,7 +80,7 @@ def menu_presensi(manajer):
                 tgl = input("Tanggal (YYYY-MM-DD)    : ").strip()
                 status = input("Status (hadir/izin/alpha): ").strip()
                 lembur = 0.0
-                status_cek = status.replace(".", "").replace(" ", "").lower()
+                status_cek = Presensi.normalisasi_status(status)
                 if status_cek == "hadir":
                     lembur = float(input("Jam lembur (0 jika tidak ada): ") or 0)
                 manajer.catat_presensi(id_k, tgl, status, lembur)

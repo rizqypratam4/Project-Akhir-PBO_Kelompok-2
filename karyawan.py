@@ -2,6 +2,16 @@ from abc import ABC, abstractmethod
 
 from presensi import HARI_KERJA  # aturan hari kerja satu sumber: presensi.py
 
+# Jabatan yang diterima sistem. Karyawan dengan jabatan lain (mis. petani,
+# peternak) ditolak oleh konstruktor.
+JABATAN_VALID = (
+    "Software Engineer",
+    "UI/UX Designer",
+    "Cybersecurity Analyst",
+    "Data Analyst",
+    "IT Support",
+)
+
 
 class Karyawan(ABC):
     """Kontrak karyawan: subclass hanya perlu mengisi dua method abstrak (OCP)."""
@@ -12,7 +22,7 @@ class Karyawan(ABC):
             raise ValueError("ID dan nama tidak boleh kosong.")
         self._id_karyawan = id_bersih
         self._nama = nama
-        self._jabatan = jabatan
+        self._jabatan = self.normalisasi_jabatan(jabatan)
         self._tanggal_masuk = tanggal_masuk
         self._aktif = True
 
@@ -20,6 +30,15 @@ class Karyawan(ABC):
     def normalisasi_id(teks):
         """Satu-satunya tempat normalisasi ID (dipakai konstruktor dan manajer)."""
         return teks.replace(".", "").replace(" ", "").upper()
+
+    @staticmethod
+    def normalisasi_jabatan(teks):
+        """Kembalikan penulisan baku jabatan; ValueError bila bukan jabatan yang diterima."""
+        kunci = " ".join((teks or "").split()).lower()
+        for jabatan in JABATAN_VALID:
+            if jabatan.lower() == kunci:
+                return jabatan
+        raise ValueError("Jabatan tidak valid. Pilih salah satu: " + ", ".join(JABATAN_VALID) + ".")
 
     @property
     def id_karyawan(self):

@@ -1,0 +1,57 @@
+name: Tes dan Publikasi GUI
+
+# Setiap perubahan pada kode Python atau index.html memeriksa bahwa konstanta GUI
+# sama dengan kode Python dan, bila cocok, menerbitkan index.html terbaru ke GitHub Pages.
+on:
+  push:
+    branches: [main, Revisi-Final]
+    paths:
+      - "index.html"
+      - "*.py"
+      - ".github/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gui-pages
+  cancel-in-progress: true
+
+jobs:
+  tes:
+    name: Cek GUI sesuai kode Python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Pastikan konstanta GUI sama dengan kode Python
+        run: python .github/scripts/cek_sinkron_gui.py
+
+  publikasi:
+    name: Publikasikan GUI (GitHub Pages)
+    needs: tes
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Salin index.html terbaru ke folder situs
+        run: |
+          mkdir -p site
+          cp index.html site/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
